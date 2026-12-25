@@ -12,20 +12,36 @@ namespace MajdataPlay.CustomModes
 
         private Canvas overlayCanvas;
         private GameObject modeSelectPanel;
+        private GameObject aimeLoginPanel;
+        private GameObject ratingDetailPanel;
         private GameObject playHudPanel;
         private GameObject dramaticOverlayPanel;
 
+        // Aimeカード・レーティング表示バー（常時右上表示）
+        private Text headerPlayerNameText;
+        private Text headerRatingText;
+        private Image headerRatingFrameImage;
+
+        // プレイ中HUD
         private Text hudTopText;
         private Text hudSubText;
+
+        // フルスクリーン演出
         private Text dramaticTitleText;
         private Text dramaticSubText;
         private Image dramaticBgImage;
 
+        // フリーダム用クイックリトライ
         private Button quickRetryButton;
-        private float quickRetryHoldTime = 0f;
-        private bool isHoldingRetry = false;
 
-        // 公式準拠の段位・カレイドスコープ定義リスト
+        // Aime登録入力欄
+        private InputField aimeCodeInput;
+        private InputField playerNameInput;
+
+        // レーティング詳細テキスト
+        private Text ratingBreakdownText;
+
+        // 公式攻略サイト準拠：段位・カレイドスコープ定義
         private List<CourseRule> presetCourses = new List<CourseRule>();
         private List<CourseRule> presetKaleidx = new List<CourseRule>();
 
@@ -75,103 +91,93 @@ namespace MajdataPlay.CustomModes
             scaler.referenceResolution = new Vector2(1080, 1920);
             canvasObj.AddComponent<GraphicRaycaster>();
 
-            // 画面右上の「MODE SELECT」起動ボタン（常時表示）
-            CreateButton(canvasObj.transform, "MODE\nSELECT", new Vector2(930, 860), new Vector2(220, 110), new Color(0.15f, 0.45f, 0.9f, 0.9f), () =>
+            // 1. 画面上部のプレイヤーカード（疑似Aime＆でらっくすレーティング常時表示）
+            GameObject profileBar = CreatePanel(canvasObj.transform, new Vector2(-130, 895), new Vector2(780, 100), new Color(0.05f, 0.08f, 0.15f, 0.88f));
+            headerPlayerNameText = CreateText(profileBar.transform, "GUEST (未ログイン)", new Vector2(-180, 0), 28, Color.white);
+
+            GameObject ratingBadge = CreatePanel(profileBar.transform, new Vector2(200, 0), new Vector2(340, 74), Color.gray);
+            headerRatingFrameImage = ratingBadge.GetComponent<Image>();
+            headerRatingText = CreateText(ratingBadge.transform, "RATING: 0", Vector2.zero, 30, Color.white);
+
+            // プロフィールバーをタップするとAime登録・レーティング詳細を開く
+            Button profileBtn = profileBar.AddComponent<Button>();
+            profileBtn.onClick.AddListener(() =>
+            {
+                var mgr = ArcadeModeManager.Instance;
+                if (mgr != null && !mgr.saveData.isAimeRegistered)
+                {
+                    aimeLoginPanel.SetActive(true);
+                }
+                else
+                {
+                    RefreshRatingBreakdown();
+                    ratingDetailPanel.SetActive(!ratingDetailPanel.activeSelf);
+                }
+            });
+
+            // 2. 画面右上の「MODE SELECT」起動ボタン
+            CreateButton(canvasObj.transform, "MODE\nSELECT", new Vector2(410, 895), new Vector2(210, 100), new Color(0.15f, 0.45f, 0.9f, 0.92f), () =>
             {
                 modeSelectPanel.SetActive(!modeSelectPanel.activeSelf);
             });
 
-            // プレイ中HUD（上部ステータスバー）
-            playHudPanel = CreatePanel(canvasObj.transform, new Vector2(0, 820), new Vector2(720, 160), new Color(0f, 0f, 0f, 0.75f));
-            hudTopText = CreateText(playHudPanel.transform, "NORMAL MODE", new Vector2(0, 35), 34, Color.white);
-            hudSubText = CreateText(playHudPanel.transform, "", new Vector2(0, -35), 26, Color.yellow);
+            // 3. プレイ中HUD（上部ステータスバー）
+            playHudPanel = CreatePanel(canvasObj.transform, new Vector2(0, 775), new Vector2(980, 115), new Color(0f, 0f, 0f, 0.78f));
+            hudTopText = CreateText(playHudPanel.transform, "NORMAL MODE", new Vector2(0, 26), 30, Color.white);
+            hudSubText = CreateText(playHudPanel.transform, "", new Vector2(0, -26), 24, Color.yellow);
             playHudPanel.SetActive(false);
 
-            // フリーダム用クイックリトライボタン
-            quickRetryButton = CreateButton(canvasObj.transform, "QUICK RETRY\n(長押しで即やり直し)", new Vector2(-360, -820), new Vector2(300, 120), new Color(0.85f, 0.2f, 0.2f, 0.9f), () =>
+            // 4. フリーダム用クイックリトライボタン
+            quickRetryButton = CreateButton(canvasObj.transform, "QUICK RETRY\n(即やり直し)", new Vector2(-360, -840), new Vector2(300, 110), new Color(0.85f, 0.2f, 0.2f, 0.92f), () =>
             {
                 TriggerQuickRetry();
             });
             quickRetryButton.gameObject.SetActive(false);
 
-            // モード選択メニューパネル
+            // 5. 各種モーダルウィンドウ生成
             BuildModeMenu(canvasObj.transform);
+            BuildAimeLoginPanel(canvasObj.transform);
+            BuildRatingDetailPanel(canvasObj.transform);
 
-            // 扉開閉・合格不合格・シーズン29昇格のフルスクリーン演出パネル
-            dramaticOverlayPanel = CreatePanel(canvasObj.transform, Vector2.zero, new Vector2(1080, 1920), new Color(0f, 0f, 0f, 0.92f));
+            // 6. フルスクリーン演出パネル（Aimeタッチ・扉開閉・合格不合格・昇格）
+            dramaticOverlayPanel = CreatePanel(canvasObj.transform, Vector2.zero, new Vector2(1080, 1920), new Color(0f, 0f, 0f, 0.94f));
             dramaticBgImage = dramaticOverlayPanel.GetComponent<Image>();
-            dramaticTitleText = CreateText(dramaticOverlayPanel.transform, "", new Vector2(0, 120), 64, Color.yellow);
-            dramaticSubText = CreateText(dramaticOverlayPanel.transform, "", new Vector2(0, -60), 36, Color.white);
+            dramaticTitleText = CreateText(dramaticOverlayPanel.transform, "", new Vector2(0, 140), 58, Color.yellow);
+            dramaticSubText = CreateText(dramaticOverlayPanel.transform, "", new Vector2(0, -60), 34, Color.white);
             dramaticOverlayPanel.SetActive(false);
         }
 
-        private void BuildModeMenu(Transform parent)
+        // ==========================================
+        // 疑似Aimeカードタッチ＆新規登録パネル
+        // ==========================================
+        private void BuildAimeLoginPanel(Transform parent)
         {
-            modeSelectPanel = CreatePanel(parent, Vector2.zero, new Vector2(960, 1500), new Color(0.08f, 0.1f, 0.18f, 0.96f));
-            CreateText(modeSelectPanel.transform, "◆ 拡張アーケードモード選択 ◆", new Vector2(0, 660), 42, Color.cyan);
+            aimeLoginPanel = CreatePanel(parent, Vector2.zero, new Vector2(920, 1100), new Color(0.06f, 0.12f, 0.24f, 0.98f));
+            CreateText(aimeLoginPanel.transform, "◆ Aime / バナパスポート リーダー ◆", new Vector2(0, 440), 40, Color.cyan);
+            CreateText(aimeLoginPanel.transform, "20桁のアクセスコードを入力するか、\n自動発行ボタンで新規Aimeカードを登録してください。", new Vector2(0, 310), 28, Color.white);
 
-            float y = 520f;
-            // 1. 通常モード
-            CreateButton(modeSelectPanel.transform, "通常モードに戻す", new Vector2(0, y), new Vector2(820, 90), Color.gray, () =>
+            // プレイヤー名入力
+            CreateText(aimeLoginPanel.transform, "プレイヤー名（全角8文字まで）", new Vector2(0, 180), 26, Color.yellow);
+            playerNameInput = CreateInputField(aimeLoginPanel.transform, "ｍａｉｍａｉ", new Vector2(0, 110), new Vector2(720, 80));
+
+            // 20桁アクセスコード入力
+            CreateText(aimeLoginPanel.transform, "Aimeアクセスコード（20桁数字）", new Vector2(0, 0), 26, Color.yellow);
+            aimeCodeInput = CreateInputField(aimeLoginPanel.transform, "00000000000000000000", new Vector2(0, -70), new Vector2(720, 80));
+
+            // 20桁ランダム自動発行ボタン
+            CreateButton(aimeLoginPanel.transform, "新規Aimeアクセスコードを自動発行", new Vector2(0, -185), new Vector2(720, 80), new Color(0.2f, 0.5f, 0.8f), () =>
             {
-                ArcadeModeManager.Instance.currentMode = CustomGameMode.Normal;
-                modeSelectPanel.SetActive(false);
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                for (int i = 0; i < 20; i++) sb.Append(Random.Range(0, 10));
+                aimeCodeInput.text = sb.ToString();
             });
-            y -= 120f;
 
-            // 2. 段位認定（代表コース）
-            foreach (var c in presetCourses)
-            {
-                var rule = c;
-                CreateButton(modeSelectPanel.transform, $"【段位認定】{rule.courseName}", new Vector2(0, y), new Vector2(820, 85), new Color(0.75f, 0.45f, 0.1f), () =>
-                {
-                    ArcadeModeManager.Instance.StartCourseOrKaleidx(rule, false);
-                    modeSelectPanel.SetActive(false);
-                    ShowDramaticBanner($"段位認定：{rule.courseName}", "4曲連続プレイ開始！LIFEを保って合格を目指せ！", new Color(0.25f, 0.15f, 0.05f, 0.95f), 2.5f);
-                });
-                y -= 98f;
-            }
-
-            // 3. カレイドスコープ
-            foreach (var k in presetKaleidx)
-            {
-                var rule = k;
-                CreateButton(modeSelectPanel.transform, $"【KALEIDXSCOPE】{rule.courseName}", new Vector2(0, y), new Vector2(820, 85), new Color(0.35f, 0.15f, 0.65f), () =>
-                {
-                    ArcadeModeManager.Instance.StartCourseOrKaleidx(rule, true);
-                    modeSelectPanel.SetActive(false);
-                    ShowDramaticBanner("KALEIDXSCOPE - 扉が開く -", $"{rule.courseName}\n曲間回復なし・LIFE 0で即強制終了", new Color(0.15f, 0.05f, 0.35f, 0.96f), 3.0f);
-                });
-                y -= 98f;
-            }
-
-            // 4. フリーダムモード
-            CreateButton(modeSelectPanel.transform, "【FREEDOM MODE】10分フリーダム開始", new Vector2(-210, y), new Vector2(400, 90), new Color(0.1f, 0.6f, 0.4f), () =>
-            {
-                ArcadeModeManager.Instance.StartFreedomMode(false);
-                modeSelectPanel.SetActive(false);
-                ShowDramaticBanner("FREEDOM MODE START", "制限時間 10:00 / クイックリトライ有効", new Color(0.05f, 0.25f, 0.2f, 0.95f), 2.2f);
-            });
-            CreateButton(modeSelectPanel.transform, "【FREEDOM】パス使用(12分)", new Vector2(210, y), new Vector2(400, 90), new Color(0.1f, 0.7f, 0.5f), () =>
-            {
-                ArcadeModeManager.Instance.StartFreedomMode(true);
-                modeSelectPanel.SetActive(false);
-                ShowDramaticBanner("FREEDOM PASS ACTIVE", "制限時間 12:00 / クイックリトライ有効", new Color(0.05f, 0.3f, 0.25f, 0.95f), 2.2f);
-            });
-            y -= 115f;
-
-            // 5. オトモダチ対戦 シーズン29 & ちほー
-            CreateButton(modeSelectPanel.transform, "【オトモダチ対戦 S29】マッチング開始", new Vector2(-210, y), new Vector2(400, 95), new Color(0.8f, 0.25f, 0.5f), () =>
+            // タッチしてログイン（登録完了）ボタン
+            CreateButton(aimeLoginPanel.transform, "カードをタッチして登録・ログイン！", new Vector2(0, -310), new Vector2(760, 105), new Color(0.1f, 0.75f, 0.35f), () =>
             {
                 var mgr = ArcadeModeManager.Instance;
-                mgr.currentMode = CustomGameMode.Otomodachi;
-                mgr.targetRivalAchievement = 100.2500f;
-                modeSelectPanel.SetActive(false);
-                ShowDramaticBanner($"オトモダチ対戦 SEASON 29", $"現在クラス: {mgr.saveData.currentClass} (CP: {mgr.saveData.currentCP})\n相手目標スコア: {mgr.targetRivalAchievement:F4}% / 現在SP: {mgr.saveData.season29SP}/300", new Color(0.3f, 0.08f, 0.2f, 0.95f), 3.0f);
-            });
-
-            CreateButton(modeSelectPanel.transform, "【ちほー進行】走行モードON", new Vector2(210, y), new Vector2(400, 95), new Color(0.2f, 0.55f, 0.85f), () =>
-            {
-                var mgr = ArcadeModeManager.Instance;
-                mgr.currentMode = CustomGameMode.Chiho;
-                modeSelectPanel.SetActive(false);
+                if (mgr != null)
+                {
+                    string pName = string.IsNullOrEmpty(playerNameInput.text) ? "ｍａｉｍａｉ" : playerNameInput.text;
+                    string code = string.IsNullOrEmpty(aimeCodeInput.text) ? "30001234567890123456" : aimeCodeInput.text;
+                    mgr.RegisterAime(code, pName);
