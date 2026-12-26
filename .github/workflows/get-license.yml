@@ -4,25 +4,16 @@ on:
 jobs:
   request-license:
     runs-on: ubuntu-latest
+    container:
+      image: unityci/editor:ubuntu-2022.3.20f1-android-3
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Create Activation File
-        uses: game-ci/unity-builder@v4
-        continue-on-error: true
-        with:
-          targetPlatform: Android
-          unityVersion: auto
-
-      - name: Find and copy alf file
+      - name: Generate Manual Activation File
         run: |
-          find / -name "*.alf" 2>/dev/null -exec cp {} ./ \; || true
+          unity-editor -batchmode -nographics -logFile /dev/stdout -quit -createManualActivationFile || true
           ls -la
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: Unity_Activation_File
-          path: '**/*.alf'
-          if-no-files-found: warn
+          path: '*.alf'
