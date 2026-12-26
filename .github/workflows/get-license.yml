@@ -8,14 +8,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Generate activation file
+      - name: Create Activation File
         uses: game-ci/unity-builder@v4
+        continue-on-error: true
         with:
           targetPlatform: Android
-          unityVersion: auto
+          unityVersion: 2022.3.20f1
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: Unity_Activation_File
           path: '*.alf'
+          if-no-files-found: warn
