@@ -13,11 +13,16 @@ jobs:
         continue-on-error: true
         with:
           targetPlatform: Android
-          unityVersion: 2022.3.20f1
+          unityVersion: auto
+
+      - name: Find and copy alf file
+        run: |
+          find / -name "*.alf" 2>/dev/null -exec cp {} ./ \; || true
+          ls -la
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: Unity_Activation_File
-          path: '*.alf'
+          path: '**/*.alf'
           if-no-files-found: warn
